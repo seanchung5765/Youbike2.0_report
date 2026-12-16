@@ -408,28 +408,50 @@ const getCityName = (num) => {
   return specificMap[num] || null;
 };
 
+// 🧹 清理 Excel 分頁名稱（移除禁用符號、限制 31 字元、避免重複或空白）
+const getSafeSheetName = (rawName, existingNames) => {
+  let clean = String(rawName || "未命名獎項")
+    .replace(/[\\/?*[\]:]/g, "_") // 將禁用符號替換成底線
+    .trim();
+
+  if (!clean) clean = "未命名獎項";
+
+  // 截斷至最多 31 字元
+  let finalName = clean.slice(0, 31);
+  let counter = 1;
+
+  // 若截斷後與現有分頁撞名，自動加上編號 (例如 _1, _2)
+  while (existingNames.includes(finalName)) {
+    const suffix = `_${counter}`;
+    finalName = clean.slice(0, 31 - suffix.length) + suffix;
+    counter++;
+  }
+
+  return finalName;
+};
+
 const sebmitexcel = () => {
   const workbook = XLSX.utils.book_new();
-  
-  // 🚀 新增：第一個分頁「所有得獎者名單」
-  const allWinnersSheetData = [["中獎獎項", ...inputexceltitle]]; 
+
+  // 第一個分頁「所有得獎者名單」（這裡會保留完整的原始獎項名稱）
+  const allWinnersSheetData = [["中獎獎項", ...inputexceltitle]];
   winnermantotal.value.forEach(winner => {
-    // 每一列的最前面塞入該得獎者的獎項名稱
-    allWinnersSheetData.push([winner.name, ...winner.value]); 
+    allWinnersSheetData.push([winner.name || "未命名獎項", ...winner.value]);
   });
   XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(allWinnersSheetData), "所有得獎者名單");
 
-  // 原本的分類邏輯：依照獎項分頁
+  // 依照獎項分頁
   const groupedWinners = winnermantotal.value.reduce((acc, curr) => {
-    if (!acc[curr.name]) acc[curr.name] = [];
-    acc[curr.name].push(curr.value);
+    const key = curr.name || "未命名獎項";
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(curr.value);
     return acc;
   }, {});
 
   Object.entries(groupedWinners).forEach(([prizeName, winners]) => {
-    const sheetData = [inputexceltitle];
-    winners.forEach(winner => sheetData.push(winner));
-    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(sheetData), prizeName);
+    const sheetData = [inputexceltitle, ...winners];
+    const safeSheetName = getSafeSheetName(prizeName, workbook.SheetNames);
+    XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(sheetData), safeSheetName);
   });
 
   // 場站城市統計
@@ -440,7 +462,7 @@ const sebmitexcel = () => {
       "苗栗縣", "台中市", "嘉義市", "嘉義縣", "台南市", "高雄市",
       "屏東縣", "台東縣"
     ];
-    
+
     const citySummary = Object.fromEntries(cityKeys.map(k => [k, 0]));
 
     winnermantotal.value.forEach((item) => {
@@ -456,7 +478,9 @@ const sebmitexcel = () => {
     XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet(cityArr), "城市分類");
   }
 
-  XLSX.writeFile(workbook, `${name.value}.xlsx`, { bookType: "xlsx" });
+  // 檔名也順手過濾一下 Windows 禁用字元
+  const safeFileName = (name.value || "抽獎結果").replace(/[\\/?*[\]:<>|"]/g, "_");
+  XLSX.writeFile(workbook, `${safeFileName}.xlsx`, { bookType: "xlsx" });
 };
 </script>
 

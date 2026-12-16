@@ -5,46 +5,27 @@
       <div class="d-flex justify-content-between align-items-center mb-2">
         <h5 class="mb-0 font-weight-bold" style="color: #00638a;">請選擇要在地圖視窗顯示的數據：</h5>
       </div>
-      
-      <!-- 單日與歷史數據勾選框 -->
-      <div class="d-flex flex-wrap align-items-center mt-2">
-        <div class="mr-4" style="border-right: 2px solid #eee; padding-right: 15px;">
-          <span style="color: #00638a; font-weight: bold; font-size: 14px; margin-right: 10px;">單日數據:</span>
-          <el-checkbox-group v-model="selectedMetrics" class="custom-checkboxes d-inline-block">
-            <el-checkbox label="station">場站數</el-checkbox>
-            <el-checkbox label="pole">車柱數</el-checkbox>
-            <el-checkbox label="bike20">2.0 車輛數</el-checkbox>
-            <el-checkbox label="bike20E">2.0E 車輛數</el-checkbox>
-            <el-checkbox label="ride20">2.0 騎乘數</el-checkbox>
-            <el-checkbox label="ride20E">2.0E 騎乘數</el-checkbox>
-          </el-checkbox-group>
-        </div>
-        <div style="padding-left: 15px;">
-          <span style="color: #d84485; font-weight: bold; font-size: 14px; margin-right: 10px;">歷史總計:</span>
-          <el-checkbox-group v-model="selectedMetrics" class="custom-checkboxes-history d-inline-block">
-            <el-checkbox label="ride7Days">近七天騎乘</el-checkbox>
-            <el-checkbox label="ride4Weeks">近四週騎乘</el-checkbox>
-            <el-checkbox label="ride4WeeksWeekday">近四週平日騎乘</el-checkbox>
-            <el-checkbox label="ride4WeeksWeekend">近四週假日騎乘</el-checkbox>
-          </el-checkbox-group>
-        </div>
-      </div>
+      <el-checkbox-group v-model="selectedMetrics" class="custom-checkboxes">
+        <el-checkbox label="station">場站數</el-checkbox>
+        <el-checkbox label="pole">車柱數</el-checkbox>
+        <el-checkbox label="bike20">2.0 車輛數</el-checkbox>
+        <el-checkbox label="bike20E">2.0E 車輛數</el-checkbox>
+        <el-checkbox label="ride20">2.0 騎乘數</el-checkbox>
+        <el-checkbox label="ride20E">2.0E 騎乘數</el-checkbox>
+      </el-checkbox-group>
     </div>
 
     <!-- 中間：地圖區塊 -->
     <div class="row mb-3">
       <div class="col-12 position-relative">
+        <!-- 🔧 【教學 1 - 如何把地圖拉長】：
+             修改這裡的 `height: 1150px;`。
+             如果覺得卡片上下還是太擠，可以改成 1200px 或 1300px，網頁就會出現向下的捲軸。
+        -->
         <div
           ref="mapContainer"
           style="width: 100%; height: 1150px; border-radius: 12px; box-shadow: 0 4px 16px rgba(0,0,0,0.12); overflow: hidden;"
         ></div>
-
-        <!-- 🕒 左下角：固定顯示前一天 09:10 的最後更新時間 -->
-        <div
-          style="position: absolute; bottom: 25px; left: 25px; z-index: 10; color: #00638a; font-weight: bold; font-size: 15px; background: rgba(255,255,255,0.95); padding: 6px 14px; border-radius: 6px; border: 1.5px solid #00638a; box-shadow: 0 2px 6px rgba(0,0,0,0.1);"
-        >
-          更新時間：{{ lastUpdateTime }}
-        </div>
       </div>
     </div>
 
@@ -71,34 +52,20 @@ const store = useUserStore();
 const canusecitys = store.citys || [];
 
 const mapContainer = ref(null);
-const barChartContainer = ref(null); 
+const barChartContainer = ref(null); // 長條圖容器
 let myChart = null;
-let barChartInstance = null; 
+let barChartInstance = null; // 長條圖實體
 
 const selectedMetrics = ref([
   "station", "pole", "bike20", "bike20E", "ride20", "ride20E"
 ]);
 
 const cityDataMap = ref({});
-const lastUpdateTime = ref("");
-const updateTimeStatus = ref("");
 const customCardPositions = {};
 
 const formatNum = (num) => {
   if (num === undefined || num === null) return "0";
   return Number(num).toLocaleString("en-US");
-};
-
-// 🚀 取得「前一天的 09:10」作為統一更新時間
-const getYesterday0910Str = () => {
-  const now = new Date();
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1); // 往前推一天
-  
-  const year = yesterday.getFullYear();
-  const month = String(yesterday.getMonth() + 1).padStart(2, "0");
-  const day = String(yesterday.getDate()).padStart(2, "0");
-  return `${year}-${month}-${day} 09:10`;
 };
 
 const getday = (whatday) => {
@@ -129,6 +96,7 @@ const checkTargetDayOffset = () => {
   const hour = now.getHours();
   const minute = now.getMinutes();
   
+  // 早上 09:10 之前，顯示「前天」(2)。09:10 之後，顯示「昨天」(1)
   if (hour < 9 || (hour === 9 && minute < 10)) {
     return 2; 
   } else {
@@ -165,9 +133,6 @@ const initCityData = (cityName) => {
 const getonedaydata = async () => {
   try {
     const dayOffset = checkTargetDayOffset();
-    
-    // 🚀 設定左下角統一更新時間為前一天的 09:10
-    lastUpdateTime.value = getYesterday0910Str();
 
     const cityRes = await getCityList();
     const dbCities = cityRes.data?.data || [];
@@ -241,7 +206,10 @@ const getonedaydata = async () => {
       let cityName = normalizeCityName(item.city.replace("2.0E", "").replace("2.0", ""));
 
       initCityData(cityName);
-      cityDataMap.value[cityName].station += item.current_station || 0;
+      
+      // 🚀 確保場站數不重複累加
+      cityDataMap.value[cityName].station = Math.max(cityDataMap.value[cityName].station, item.current_station || 0);
+
       if (is20E) {
         cityDataMap.value[cityName].bike20E += item.bike_number || 0;
         cityDataMap.value[cityName].ride20E += item.rent_number || 0;
@@ -365,7 +333,7 @@ const renderBarChart = (summaryData7) => {
 
   const option = {
     title: {
-      text: '近七天全台騎乘次數',
+      text: ' 近七天全台總騎乘數趨勢',
       left: 'center',
       textStyle: { color: '#00638a', fontSize: 20, fontWeight: 'bold' }
     },
@@ -518,8 +486,13 @@ const renderMap = () => {
 
     const allMetricsSum = (data.station || 0) + (data.pole || 0) + (data.bike20 || 0) + (data.bike20E || 0) + (data.ride20 || 0) + (data.ride20E || 0);
 
-    const rideTotalForColor = (data.ride20 || 0) + (data.ride20E || 0);
-    const colorValue = allMetricsSum === 0 ? 0 : (rideTotalForColor > 0 ? rideTotalForColor : 1);
+    // 🚀 改用「周轉率 = 總騎乘數 ÷ 總車輛數」來決定地圖顏色
+    const totalRides = (data.ride20 || 0) + (data.ride20E || 0);
+    const totalBikes = (data.bike20 || 0) + (data.bike20E || 0);
+    const turnoverRate = totalBikes > 0 ? Number((totalRides / totalBikes).toFixed(2)) : 0;
+
+    // 有資料但周轉率為 0 時給 0.01，確保落在色階範圍內而非變成無資料灰色
+    const colorValue = allMetricsSum === 0 ? 0 : Math.max(turnoverRate, 0.01);
 
     const pushMapColor = (targetName) => {
       mapData.push({
@@ -541,13 +514,14 @@ const renderMap = () => {
     if (allMetricsSum > 0 && geoCoords[cityName]) {
       scatterData.push({
         name: cityName,
-        value: [...geoCoords[cityName], rideTotalForColor],
+        value: [...geoCoords[cityName], turnoverRate],
         rawData: data
       });
     }
   });
 
-  const maxRideVal = Math.max(...mapData.map(d => d.value)) || 100;
+  // 🚀 色階最大值改抓最高周轉率 (至少為 1 避免異常)
+  const maxTurnoverVal = Math.max(...mapData.map(d => d.value), 1);
 
   const option = {
     backgroundColor: '#7CE0F4',
@@ -571,18 +545,20 @@ const renderMap = () => {
     },
 
     visualMap: {
-      right: 300, 
+      right: 300,
       bottom: 25,
       itemWidth: 16,
       itemHeight: 120,
-      min: 1, max: maxRideVal,
-      text: ['騎乘數高', '騎乘數低'],
+      min: 0.01,
+      max: maxTurnoverVal,
+      precision: 2, // 👈 加上這行，色階才會精準計算到小數第二位
+      text: ['周轉率高', '周轉率低'],
       inRange: { color: ['#26B8DB', '#B4D330', '#F99B1C', '#F23041'] },
       outOfRange: { color: ['#e2e8f0'] },
       textStyle: { color: '#004d6b', fontWeight: 'bold', fontSize: 13 },
       backgroundColor: 'rgba(255,255,255,0.9)',
       padding: [10, 12], borderRadius: 8,
-      seriesIndex: 0 
+      seriesIndex: 0
     },
 
     graphic: [
@@ -767,6 +743,7 @@ onMounted(() => {
   color: #f59814 !important;
 }
 
+/* 歷史數據勾選框改為粉色調，方便使用者區分 */
 .custom-checkboxes-history :deep(.el-checkbox__label) {
   color: #333 !important;
   font-weight: 600;
