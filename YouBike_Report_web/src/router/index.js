@@ -298,7 +298,7 @@ const routes = [
       {
         path: "transaction-v1",
         name: "TransactionV1",
-        component: () => import("../views/customer-service/TransactionV1.vue"), // 請確保你的 Vue 檔名對應一致
+        component: () => import("../views/customer-service/TransactionV1.vue"),
         meta: { title: "會員交易查詢1.0", id: 131, isValidation: true, islogin: true },
       },
       {
@@ -313,7 +313,13 @@ const routes = [
         component: () => import("../views/customer-service/CardV1.vue"),
         meta: { title: "票卡資料維護1.0", id: 133, isValidation: true, islogin: true },
       },
-    ]
+      {
+        path: "lostcar-locator",
+        name: "LostcarLocator",
+        component: () => import("../views/customer-service/LostcarLocatorView.vue"),
+        meta: { title: "遺失車定位查站", id: 134, isValidation: true, islogin: true },
+      },
+    ],
   },
   {
     path: "/admin",

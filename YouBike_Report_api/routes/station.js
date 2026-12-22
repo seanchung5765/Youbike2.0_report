@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const isAuth = require("../middleware/isAuth");
 const { useGCPMysql } = require("../service/cloudSql");
+const bigquery = require("../service/bigQueryDb");
 
 function getNowDay() {
   const now = new Date();
@@ -15,11 +16,11 @@ router.get("/catch_4/:city/:status", isAuth, async (req, res, next) => {
   try {
     const { city, status } = req.params;
     const nowday = getNowDay();
-    
+
     const sql = `SELECT DATE_FORMAT(updated_at, '%Y-%m-%d %H:%i:%s') AS updated_at, data 
                  FROM station_4_test_catch 
                  WHERE updated_at >= '${nowday}'`;
-                 
+
     const ResData = await useGCPMysql(sql);
 
     const filterRes = ResData.map((items) => {
@@ -44,9 +45,8 @@ router.get("/catch_4/:city/:status", isAuth, async (req, res, next) => {
   }
 });
 
-router.get('/cities', isAuth, async (req, res) => {
+router.get("/cities", isAuth, async (req, res) => {
   try {
-    // 🌟 究極進化版 SQL：使用 LEFT JOIN 關聯 report_groups 表格，直接帶出群組名稱
     const query = `
       SELECT 
         r.id, 
@@ -60,11 +60,39 @@ router.get('/cities', isAuth, async (req, res) => {
       ORDER BY r.id ASC
     `;
     const rows = await useGCPMysql(query);
-    
+
     res.json({ success: true, data: rows });
   } catch (error) {
     console.error("取得縣市字典失敗:", error);
-    res.status(500).json({ success: false, message: '伺服器錯誤' });
+    res.status(500).json({ success: false, message: "伺服器錯誤" });
+  }
+});
+
+// 取得 BigQuery 場站座標（供客服遺失車定位查最近 5 站使用）
+router.get("/locator", isAuth, async (req, res, next) => {
+  try {
+    const query = `
+      SELECT
+        CAST(s_no AS STRING) AS station_no,
+        city_id,
+        district_id,
+        s_name_tw AS station_name,
+        coordinates_lat AS lat,
+        coordinates_lng AS lng,
+        s_address_tw AS address
+      FROM \`upheld-now-268802.yb2.station\`
+      WHERE coordinates_lat IS NOT NULL
+        AND coordinates_lng IS NOT NULL
+        AND coordinates_lat != 0
+        AND coordinates_lng != 0
+        AND (s_status = 1 OR s_status IS NULL)
+    `;
+
+    const [rows] = await bigquery.query({ query });
+    res.status(200).json({ success: true, data: rows || [] });
+  } catch (error) {
+    console.error("查詢 BigQuery 場站座標失敗:", error);
+    next(error);
   }
 });
 
